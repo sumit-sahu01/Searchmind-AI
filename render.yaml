@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: searchmind-api
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "24"
+      - key: CLIENT_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.1-flash-lite
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: DAILY_SEARCH_LIMIT
+        value: "20"
+      - key: GUEST_DAILY_SEARCH_LIMIT
+        value: "5"
