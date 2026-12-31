@@ -1,6 +1,12 @@
 {
   "rewrites": [
-    {"source":"/api/:path*","destination":"https://replace-with-render-host.invalid/api/:path*"},
-    {"source":"/(.*)","destination":"/index.html"}
+    {
+      "source": "/api/:path*",
+      "destination": "https://searchmind-api-gwh6.onrender.com/api/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
   ]
 }
