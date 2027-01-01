@@ -13,7 +13,7 @@ import {
   LoaderCircle,
   Square,
 } from "lucide-react";
-import { Hero, Ideas } from "./pages/Home";
+import { Hero } from "./pages/Home";
 import { Brand } from "./components/Brand";
 import Sidebar from "./layouts/Sidebar";
 import Dialog from "./components/Dialog";
@@ -222,10 +222,10 @@ export default function App() {
       if (active.current === controller) finish();
     }
   }
-  const ask = (q) => run(q, "/follow-up");
+
   const home = !id && !task;
   return (
-    <UI.Provider value={{ user, modal, ...theme }}>
+    <UI.Provider value={{ user, modal }}>
       <Sidebar
         loadMore={cursor ? () => refresh(cursor) : null}
         {...{ rows, id, go, remove, open, saved, selectHistory }}
@@ -336,7 +336,6 @@ export default function App() {
               Gemini answers without live web search.
             </p>
           )}
-          {home && <Ideas ask={(q) => run(q)} />}
           {current && (!task || task.path) && (
             <Suspense fallback={<p>Loading answers…</p>}>
               {current.messages.map((m, i) =>
@@ -352,7 +351,6 @@ export default function App() {
                     saved={current.isSaved}
                     onSave={save}
                     busy={!!task}
-                    ask={ask}
                     redo={() =>
                       run(current.messages.at(-2).content, "/regenerate")
                     }
@@ -402,7 +400,7 @@ export default function App() {
                 className="search"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  ask(follow);
+                  run(follow, "/follow-up");
                 }}
               >
                 <Sparkles className="accent" />

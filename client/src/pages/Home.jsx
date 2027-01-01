@@ -1,17 +1,4 @@
-import {
-  CodeXml,
-  TrendingUp,
-  Lightbulb,
-  Orbit,
-  ArrowUpRight,
-} from "lucide-react";
 import { Logo, Brand } from "../components/Brand";
-const ideas = [
-  [CodeXml, "What is DevOps and why is it important?"],
-  [TrendingUp, "What are the latest trends in AI?"],
-  [Lightbulb, "How can I improve my productivity?"],
-  [Orbit, "Explain quantum computing simply"],
-];
 export function Hero() {
   return (
     <header className="relative text-center">
@@ -40,23 +27,5 @@ export function Hero() {
       </h1>
       <p>Ask anything, get answers with sources.</p>
     </header>
-  );
-}
-export function Ideas({ ask }) {
-  return (
-    <section className="ideas">
-      <h3>Suggested questions</h3>
-      <div className="grid md:grid-cols-2 gap-3">
-        {ideas.map(([Icon, q]) => (
-          <button key={q} onClick={() => ask(q)}>
-            <i>
-              <Icon size={19} />
-            </i>
-            {q}
-            <ArrowUpRight size={17} className="ml-auto muted" />
-          </button>
-        ))}
-      </div>
-    </section>
   );
 }

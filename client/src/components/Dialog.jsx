@@ -3,7 +3,7 @@ import { UI } from "../context/UI";
 import { X } from "lucide-react";
 import { api, explain } from "../services/api";
 export default function Dialog({ page }) {
-  const { modal, user, dark, toggle } = useContext(UI);
+  const { modal, user } = useContext(UI);
   const ref = useRef();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -31,9 +31,6 @@ export default function Dialog({ page }) {
       </div>
       {page === "Settings" ? (
         <>
-          <button className="nav" onClick={toggle}>
-            Switch to {dark ? "light" : "dark"} mode
-          </button>
           <p className="my-4 muted">
             {user
               ? user.email

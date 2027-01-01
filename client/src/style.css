@@ -131,7 +131,6 @@ aside strong {
 }
 .nav:hover,
 .row:hover,
-.suggest:hover,
 .new:hover {
   background: var(--tint);
 }
@@ -287,15 +286,11 @@ input {
   box-shadow: 0 1px 5px #24255821;
   font-weight: 600;
 }
-.ideas {
-  margin-top: 48px;
-}
 h3 {
   font-size: 17px;
   font-weight: 650;
   margin-bottom: 12px;
 }
-.ideas button,
 .panel,
 dialog {
   border: 1px solid var(--line);
@@ -305,24 +300,6 @@ dialog {
   text-align: left;
   overflow-wrap: anywhere;
 }
-.ideas button {
-  font-size: 14px;
-  gap: 12px;
-  letter-spacing: -0.12px;
-}
-.ideas button:nth-child(2) i {
-  color: #057b67;
-  background: #def8f1;
-}
-.ideas button:nth-child(3) i {
-  color: #b57008;
-  background: #fff3da;
-}
-.ideas button:nth-child(4) i {
-  color: #2968cd;
-  background: #e6efff;
-}
-.ideas button:hover,
 .sources a:hover {
   border-color: var(--purple);
 }
@@ -412,13 +389,6 @@ h2 {
 .sources p {
   margin: 6px 0;
 }
-.suggest {
-  padding: 10px;
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-  width: 100%;
-  justify-content: space-between;
-}
 footer {
   position: sticky;
   bottom: 0;
@@ -462,9 +432,6 @@ label input:focus {
 @media (max-width: 1050px) {
   main {
     padding-inline: 3%;
-  }
-  .ideas button {
-    padding: 12px;
   }
   .results {
     padding-top: 75px;
@@ -538,12 +505,6 @@ label input:focus {
   }
   input {
     font-size: 16px;
-  }
-  .ideas {
-    margin-top: 30px;
-  }
-  .ideas button {
-    padding: 10px;
   }
   .modes button {
     padding: 7px 11px;

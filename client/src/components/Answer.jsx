@@ -6,7 +6,6 @@ import {
   Copy,
   RefreshCw,
   Bookmark,
-  ArrowUpRight,
 } from "lucide-react";
 import { useState } from "react";
 export default function Answer({
@@ -14,11 +13,10 @@ export default function Answer({
   last,
   saved,
   onSave,
-  ask,
   redo,
   busy,
 }) {
-  const { content, sources = [], suggestions = [], searchMode } = message;
+  const { content, sources = [], searchMode } = message;
   const [copy, setCopy] = useState("Copy");
   async function copyText() {
     try {
@@ -115,14 +113,6 @@ export default function Answer({
           </div>
         </section>
       )}
-      {last &&
-        !busy &&
-        suggestions.map((q) => (
-          <button className="suggest" key={q} onClick={() => ask(q)}>
-            {q}
-            <ArrowUpRight size={16} />
-          </button>
-        ))}
     </>
   );
 }

@@ -4,7 +4,7 @@ for (const width of [1440, 390])
   test("search " + width, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
-    await expect(page.getByText("Suggested questions")).toBeVisible();
+    await expect(page.locator(".home h1")).toBeVisible();
     await expect(page.locator(".mark svg path").first()).toHaveAttribute(
       "stroke",
       /url\(#.+\)/,
@@ -27,7 +27,7 @@ for (const width of [1440, 390])
         json: { error: "Unavailable", code: "WEB" },
       }),
     );
-    await page.getByText(/What is DevOps/).click();
+    await submitQuestion(page);
     await expect(page.getByText("Continue without live search")).toBeVisible();
     await page.route("**/api/search", (route) =>
       route.fulfill({
@@ -40,6 +40,7 @@ for (const width of [1440, 390])
                 role: "assistant",
                 searchMode: "web",
                 content: "**Answer** [1]",
+                suggestions: ["Hidden legacy prompt"],
                 sources: [
                   {
                     sourceId: 1,
@@ -56,6 +57,7 @@ for (const width of [1440, 390])
       }),
     );
     await page.getByText("Retry").click();
+    await expect(page.getByText("Hidden legacy prompt")).toHaveCount(0);
     await expect(page.locator(".citation")).toHaveAttribute(
       "href",
       "https://example.org/",
@@ -68,7 +70,7 @@ for (const width of [1440, 390])
 test("development proxy and validation", async ({ page }) => {
   await page.goto("/");
   expect((await (await page.request.get("/api/health")).json()).ok).toBe(true);
-  await expect(page.getByText("Suggested questions")).toBeVisible();
+  await expect(page.locator(".home h1")).toBeVisible();
   const status = await page.evaluate(
     async () =>
       (
@@ -145,7 +147,7 @@ test("follow up, regenerate, save, reopen and delete", async ({ page }) => {
   await expect(page.getByText("Response 3")).toBeVisible();
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByTitle("Delete search").click();
-  await expect(page.getByText("Suggested questions")).toBeVisible();
+  await expect(page.locator(".home h1")).toBeVisible();
 });
 
 test("an expired access cookie triggers one refresh and retries the original search", async ({
@@ -193,7 +195,7 @@ test("an expired access cookie triggers one refresh and retries the original sea
   });
   await page.goto("/");
   await expect(page.getByText("test@example.org")).toBeVisible();
-  await page.getByText(/What is DevOps/).click();
+  await submitQuestion(page);
   await expect(page.getByText("Session restored")).toBeVisible();
   expect(refreshed).toBe(1);
   expect(attempts).toBe(2);
@@ -203,7 +205,7 @@ test("an object error does not blank the screen", async ({ page }) => {
     r.fulfill({ status: 502, json: { error: { internal: "private" } } }),
   );
   await page.goto("/");
-  await page.getByText(/What is DevOps/).click();
+  await submitQuestion(page);
   await expect(page.getByRole("alert")).toContainText("Cannot reach");
   await expect(page.getByText("Retry")).toBeVisible();
 });
@@ -289,13 +291,13 @@ test("only Stop aborts a search, never a completed answer", async ({
     });
   });
   await page.goto("/");
-  await page.getByText(/What is DevOps/).click();
+  await submitQuestion(page);
   await expect.poll(() => n).toBe(1);
   await page.getByText("Stop", { exact: true }).click();
   release();
-  await expect(page.getByText("Suggested questions")).toBeVisible();
+  await expect(page.locator(".home h1")).toBeVisible();
   expect(n).toBe(1);
-  await page.getByText(/What is DevOps/).click();
+  await submitQuestion(page);
   await expect(page.getByText("Finished normally")).toBeVisible();
   expect(
     await page.evaluate(() => window.searchSignals.map((s) => s.aborted)),
@@ -354,4 +356,25 @@ test("a malformed history response shows Retry without crashing the sidebar", as
 });
 test.afterEach(async ({ page }) => {
   expect(await page.pageErrors()).toHaveLength(0);
+});
+
+async function submitQuestion(page) {
+  await page.getByLabel("Search question").fill("What is DevOps?");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+}
+test("signed-in home has one theme toggle and no suggested questions", async ({
+  page,
+}) => {
+  await page.route("**/api/auth/me", (r) =>
+    r.fulfill({ json: { user: { name: "Demo", email: "demo@example.org" } } }),
+  );
+  await page.goto("/");
+  await expect(page.getByText("demo@example.org")).toBeVisible();
+  await expect(page.getByText("Suggested questions")).toHaveCount(0);
+  await expect(page.getByTitle("Toggle theme")).toHaveCount(1);
+  await page.getByTitle("Account").click();
+  await expect(page.getByText("Log out on all devices")).toBeVisible();
+  await expect(page.locator("dialog")).not.toContainText(
+    /dark mode|light mode/i,
+  );
 });

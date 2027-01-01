@@ -29,7 +29,6 @@ export function answerPrompt(question, history, sources, knowledge = []) {
     systemInstruction: [
       systemInstruction,
       sources.length ? webInstruction : directInstruction,
-      "End with a line containing only <<<QUESTIONS>>> followed by two short relevant follow-up questions on separate lines without bullets.",
     ].join(" "),
     contents: JSON.stringify({
       version,
