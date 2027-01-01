@@ -5,10 +5,9 @@ for (const width of [1440, 390])
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
     await expect(page.locator(".home h1")).toBeVisible();
-    await expect(page.locator(".mark svg path").first()).toHaveAttribute(
-      "stroke",
-      /url\(#.+\)/,
-    );
+    await expect(
+      page.getByRole("heading", { name: "SearchMind AI" }),
+    ).toBeVisible();
     await page.screenshot({ path: "/tmp/searchmind-" + width + ".png" });
     await page.getByTitle("Toggle theme").click();
     await expect(page.locator("html")).toHaveClass("dark");
@@ -130,6 +129,7 @@ test("follow up, regenerate, save, reopen and delete", async ({ page }) => {
     });
   });
   await page.goto("/");
+  await page.getByLabel("Search mode").click();
   await page.getByText("AI Search", { exact: true }).click();
   await page.getByLabel("Search question").fill("First topic");
   await page.getByRole("button", { name: "Search", exact: true }).click();
@@ -141,7 +141,7 @@ test("follow up, regenerate, save, reopen and delete", async ({ page }) => {
   await expect(page.locator("article")).toHaveCount(2);
   await page.getByText("Save", { exact: true }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-  await page.getByText("New Search").click();
+  await page.getByText("New Chat").click();
   await page.getByText("Saved searches").click();
   await page.getByText("First topic").click();
   await expect(page.getByText("Response 3")).toBeVisible();
@@ -335,7 +335,7 @@ test("saved searches include older results outside the first history page", asyn
   await expect(page.getByText("Older bookmark")).toBeVisible();
   await page.getByText("Load older searches").click();
   await expect(page.getByText("Oldest bookmark")).toBeVisible();
-  await page.getByText("New Search").click();
+  await page.getByText("New Chat").click();
   await expect(page.getByText("Recent question")).toBeVisible();
 });
 
@@ -349,7 +349,7 @@ test("a malformed history response shows Retry without crashing the sidebar", as
     }),
   );
   await page.goto("/");
-  await expect(page.getByText("Search History")).toBeVisible();
+  await expect(page.getByText("History")).toBeVisible();
   await page.getByText("Retry").click();
   await expect.poll(() => count).toBe(2);
   await expect(page.getByRole("alert")).toHaveCount(0);
@@ -377,4 +377,111 @@ test("signed-in home has one theme toggle and no suggested questions", async ({
   await expect(page.locator("dialog")).not.toContainText(
     /dark mode|light mode/i,
   );
+});
+
+test("desktop collapse and tablet drawer keep the workspace usable", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.getByTitle("Collapse sidebar").click();
+  await expect(page.locator("aside")).toHaveCSS("width", "64px");
+  await page.getByTitle("Expand sidebar").filter({ visible: true }).click();
+  await page.setViewportSize({ width: 820, height: 900 });
+  await expect(page.locator("aside")).toHaveCSS("width", "64px");
+  await page.getByTitle("Expand sidebar").filter({ visible: true }).click();
+  await expect(page.getByText("New Chat")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("main")).not.toHaveAttribute("inert", "");
+  await expect(page.locator("aside")).toHaveCSS("width", "64px");
+});
+test("Shift Enter adds a line and Enter submits once", async ({ page }) => {
+  await page.goto("/");
+  const field = page.getByLabel("Search question");
+  await field.fill("First");
+  await field.press("Shift+Enter");
+  await field.pressSequentially("Second");
+  await expect(field).toHaveValue("First\nSecond");
+  await page.route("**/api/search", (r) =>
+    r.fulfill({ status: 400, json: { error: "Invalid input" } }),
+  );
+  const pending = page.waitForRequest("**/api/search");
+  await field.press("Enter");
+  expect((await pending).postDataJSON().question).toBe("First\nSecond");
+  await expect(page.getByRole("alert")).toBeVisible();
+});
+
+test("tablet History opens with recent conversations visible", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 820, height: 900 });
+  await page.route("**/api/conversations", (r) =>
+    r.fulfill({
+      json: {
+        conversations: [
+          {
+            _id: "old",
+            title: "Earlier thread",
+            updatedAt: new Date().toISOString(),
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/");
+  await expect(page.getByText("Earlier thread")).toHaveCount(1);
+  await page.getByTitle("History", { exact: true }).click();
+  await expect(page.getByText("Earlier thread")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTitle("History", { exact: true })).toBeFocused();
+});
+test("phone keeps long code inside the thread and composer accessible", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 600 });
+  await page.route("**/api/conversations/layout", (r) =>
+    r.fulfill({
+      json: {
+        conversation: {
+          _id: "layout",
+          messages: [
+            { role: "user", content: "Layout check" },
+            {
+              role: "assistant",
+              searchMode: "ai",
+              content:
+                "Long paragraph. ".repeat(200) +
+                "\n\n~~~\n" +
+                "x".repeat(300) +
+                "\n~~~",
+            },
+          ],
+        },
+      },
+    }),
+  );
+  await page.goto("/layout");
+  await expect(page.locator("pre")).toBeVisible();
+  const thread = page.locator(".thread");
+  expect(
+    await thread.evaluate(
+      (el) =>
+        el.scrollWidth <= el.clientWidth && el.scrollHeight > el.clientHeight,
+    ),
+  ).toBe(true);
+  await thread.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect(page.getByLabel("Follow-up question")).toBeInViewport();
+  expect(
+    await page.evaluate(
+      () =>
+        document.body.scrollWidth <= innerWidth &&
+        document.querySelector("article").getBoundingClientRect().bottom <=
+          document.querySelector("footer").getBoundingClientRect().top,
+    ),
+  ).toBe(true);
+  await page.getByTitle("Menu").click();
+  await page.getByTitle("New Chat").click();
+  await expect(page.getByLabel("Search question")).toBeFocused();
 });

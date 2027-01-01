@@ -1,15 +1,15 @@
-import { useContext } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import {
   Plus,
   Settings,
   Clock3,
   Bookmark,
   Trash2,
-  MessageSquareText,
-  X,
-  LogIn,
+  ChevronLeft,
+  PanelLeft,
+  UserRound,
 } from "lucide-react";
-import { Brand, Logo } from "../components/Brand";
+import { Brand } from "../components/Brand";
 import { UI } from "../context/UI";
 import { group } from "../utils/dates";
 export default function Sidebar({
@@ -22,126 +22,167 @@ export default function Sidebar({
   remove,
   open,
   close,
+  expand,
+  collapsed,
+  collapse,
 }) {
   const { user, modal } = useContext(UI);
+  const [visible, show] = useState(true);
   const groups = Object.groupBy(rows, (r) => group(r.updatedAt));
+  const side = useRef();
+  useEffect(() => {
+    if (!open) return;
+    const old = document.activeElement;
+    const main = document.querySelector("main");
+    main.inert = true;
+    side.current.querySelector(".drawerClose").focus();
+    return () => {
+      main.inert = false;
+      old?.focus();
+    };
+  }, [open]);
+  function panel(page) {
+    close();
+    modal(page);
+  }
   return (
     <>
       {open && (
-        <button aria-label="Close sidebar" className="veil" onClick={close} />
+        <button
+          className="veil"
+          tabIndex={-1}
+          aria-label="Close sidebar"
+          onClick={close}
+        />
       )}
-      <aside className={open ? "open" : ""}>
-        <div className="flex items-center gap-2 px-1">
-          <Logo />
-          <div>
-            <strong>
-              <Brand />
-            </strong>
-            <small>AI-Powered Search Engine</small>
-          </div>
-          <button className="mobile ml-auto" aria-label="Close" onClick={close}>
-            <X />
+      <aside
+        ref={side}
+        className={open ? "open" : ""}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") close();
+        }}
+      >
+        <div className="sideTop">
+          <Brand />
+          <button
+            className="desktop"
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            onClick={collapse}
+          >
+            {collapsed ? <PanelLeft /> : <ChevronLeft />}
+          </button>
+          <button className="drawerClose" aria-label="Close" onClick={close}>
+            <ChevronLeft />
+          </button>
+          <button className="rail" title="Expand sidebar" onClick={expand}>
+            <PanelLeft />
           </button>
         </div>
         <button
-          className="new"
+          className={"nav " + (!id && !saved ? "selected" : "")}
+          title="New Chat"
           onClick={() => {
             selectHistory(false);
+            show(true);
             go();
           }}
         >
-          <Plus size={21} />
-          New Search
+          <Plus />
+          <span>New Chat</span>
         </button>
         <button
-          className={"nav " + (saved ? "selected" : "")}
-          onClick={() => selectHistory(!saved)}
+          className="nav"
+          title="History"
+          aria-expanded={visible && !saved}
+          onClick={() => {
+            const opening = !open && matchMedia("(max-width:1023px)").matches;
+            if (opening) expand();
+            if (collapsed) collapse();
+            selectHistory(false);
+            show(opening || saved || collapsed || !visible || !rows.length);
+          }}
         >
-          <Bookmark />
-          Saved searches
-          {!loadMore && rows.some((r) => r.isSaved) && (
-            <small className="ml-auto">
-              {rows.filter((r) => r.isSaved).length}
-            </small>
-          )}
+          <Clock3 />
+          <span>History</span>
         </button>
-        <div className="rule" />
-        <div className="flex items-center">
-          <button className="nav" onClick={() => selectHistory(false)}>
-            <Clock3 />
-            {saved ? "Saved history" : "Search History"}
-          </button>
-          {rows.length > 0 && !saved && (
-            <button
-              title="Clear history"
-              className="ml-auto muted mr-2"
-              onClick={() => remove()}
-            >
-              <Trash2 size={17} />
-            </button>
-          )}
-        </div>
-        <div className="grow overflow-auto">
-          {!Object.keys(groups).length && (
-            <p className="empty">
-              {saved
-                ? "Save a search to find it here."
-                : "Your searches will appear here."}
-            </p>
-          )}
-          {Object.entries(groups).map(([day, items]) => (
-            <section key={day}>
-              <small className="m-3">{day}</small>
-              {items.map((row) => (
-                <div
-                  className={"row " + (row._id === id ? "selected" : "")}
-                  key={row._id}
-                >
-                  <button className="min-w-0 grow" onClick={() => go(row._id)}>
-                    <MessageSquareText size={16} />
-                    <span className="truncate">{row.title}</span>
-                  </button>
-                  <button title="Delete search" onClick={() => remove(row._id)}>
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              ))}
-            </section>
-          ))}
-          {loadMore && (
-            <button className="nav" onClick={loadMore}>
-              Load older searches
-            </button>
-          )}
-        </div>
-        {!user && (
-          <button className="login" onClick={() => modal("Login")}>
-            <LogIn size={17} />
-            Log in
+        {(user || rows.length > 0 || saved || loadMore) && (
+          <button
+            className={"nav " + (saved ? "selected" : "")}
+            title="Saved searches"
+            onClick={() => {
+              if (collapsed) collapse();
+              if (!open && matchMedia("(max-width:1023px)").matches) expand();
+              selectHistory(!saved);
+              show(true);
+            }}
+          >
+            <Bookmark />
+            <span>Saved searches</span>
           </button>
         )}
-        <div className="rule" />
-        <div className="flex gap-3 items-center px-1">
+        <div className="history">
+          {visible && (
+            <>
+              {rows.length > 0 && !saved && (
+                <div className="row">
+                  <small>Recent conversations</small>
+                  <button title="Clear history" onClick={() => remove()}>
+                    <Trash2 />
+                  </button>
+                </div>
+              )}
+              {!rows.length && saved && <small>No saved searches yet.</small>}
+              {Object.entries(groups).map(([day, items]) => (
+                <section key={day}>
+                  <small>{day}</small>
+                  {items.map((row) => (
+                    <div
+                      key={row._id}
+                      className={"row " + (id === row._id ? "selected" : "")}
+                    >
+                      <button
+                        className="grow min-w-0"
+                        onClick={() => go(row._id)}
+                      >
+                        <span className="truncate">{row.title}</span>
+                      </button>
+                      <button
+                        title="Delete search"
+                        onClick={() => remove(row._id)}
+                      >
+                        <Trash2 />
+                      </button>
+                    </div>
+                  ))}
+                </section>
+              ))}
+              {loadMore && (
+                <button onClick={loadMore}>Load older searches</button>
+              )}
+            </>
+          )}
+        </div>
+        <button
+          className="nav"
+          title="Settings"
+          onClick={() => panel("Settings")}
+        >
+          <Settings />
+          <span>Settings</span>
+        </button>
+        {user && (
           <button
-            className="min-w-0 text-left"
-            onClick={() => modal(user ? "Settings" : "Login")}
+            className="nav profile"
+            title="Profile"
+            onClick={() => panel("Settings")}
           >
-            <i className="avatar">{user?.name[0].toUpperCase() || "G"}</i>
+            <UserRound />
             <span className="truncate">
-              <b>{user?.name || "Guest"}</b>
-              <small className="truncate">
-                {user?.email || "Temporary history"}
-              </small>
+              {user.name}
+              <small className="truncate">{user.email}</small>
             </span>
           </button>
-          <button
-            title="Settings"
-            className="ml-auto muted"
-            onClick={() => modal("Settings")}
-          >
-            <Settings size={21} />
-          </button>
-        </div>
+        )}
       </aside>
     </>
   );

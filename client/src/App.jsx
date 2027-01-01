@@ -1,20 +1,9 @@
+import "@fontsource-variable/inter";
 import { useEffect, useRef, useState, lazy, Suspense } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import {
-  Sun,
-  Moon,
-  UserRound,
-  Menu,
-  Search,
-  Send,
-  X,
-  Globe,
-  Sparkles,
-  LoaderCircle,
-  Square,
-} from "lucide-react";
+import { Sun, Moon, UserRound, Menu, LoaderCircle } from "lucide-react";
 import { Hero } from "./pages/Home";
-import { Brand } from "./components/Brand";
+import Composer from "./components/Composer";
 import Sidebar from "./layouts/Sidebar";
 import Dialog from "./components/Dialog";
 import { UI } from "./context/UI";
@@ -119,7 +108,7 @@ export default function App() {
     setOpen(false);
     setError(null);
     setFollow("");
-    window.scrollTo(0, 0);
+    bottom.current?.parentElement?.scrollTo(0, 0);
     if (!id) {
       setThread(null);
       setQuery("");
@@ -144,6 +133,13 @@ export default function App() {
     return () => controller.abort();
   }, [id]);
   useEffect(() => () => cancel(), [id]);
+  const [focusRequested, requestFocus] = useState(false);
+  useEffect(() => {
+    if (focusRequested && !open && !id && !task && input.current) {
+      input.current.focus();
+      requestFocus(false);
+    }
+  }, [focusRequested, open, id, task]);
   function go(next) {
     cancel();
     setError(null);
@@ -152,7 +148,7 @@ export default function App() {
     if (!next) {
       setQuery("");
       setThread(null);
-      input.current?.focus();
+      requestFocus(true);
     }
   }
   async function remove(key) {
@@ -223,202 +219,142 @@ export default function App() {
     }
   }
 
+  const [collapsed, collapse] = useState(false);
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const resetDrawer = () => setOpen(false);
+    desktop.addEventListener("change", resetDrawer);
+    return () => desktop.removeEventListener("change", resetDrawer);
+  }, []);
   const home = !id && !task;
   return (
     <UI.Provider value={{ user, modal }}>
-      <Sidebar
-        loadMore={cursor ? () => refresh(cursor) : null}
-        {...{ rows, id, go, remove, open, saved, selectHistory }}
-        close={() => setOpen(false)}
-      />
-      <main>
-        <nav>
-          <button className="mobile" title="Menu" onClick={() => setOpen(true)}>
-            <Menu />
-          </button>
-          <div className="grow" />
-          <button title="Toggle theme" onClick={theme.toggle}>
-            {theme.dark ? <Moon /> : <Sun />}
-          </button>
-          <button
-            title="Account"
-            onClick={() => modal(user ? "Settings" : "Login")}
-          >
-            <UserRound />
-          </button>
-        </nav>
-        <div className={home ? "home" : "results"}>
-          {home ? (
-            <Hero />
-          ) : (
-            <header className="text-center">
-              <h1>
-                <Brand />
-              </h1>
-              <p>Ask anything, get answers with sources.</p>
-            </header>
-          )}
-          <form
-            className="search"
-            onSubmit={(e) => {
-              e.preventDefault();
-              run(query);
-            }}
-          >
-            <Search className="muted" />
-            <input
-              ref={input}
-              aria-label="Search question"
-              value={query}
-              maxLength={500}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Ask anything..."
-              disabled={!!task}
-            />
-            {query && !task && (
-              <button
-                type="button"
-                title="Clear question"
-                onClick={() => {
-                  setQuery("");
-                  input.current.focus();
-                }}
-              >
-                <X size={19} />
-              </button>
-            )}
-            {task ? (
-              <button
-                key="stop"
-                type="button"
-                className="primary"
-                onClick={(event) => {
-                  event.preventDefault();
-                  cancel();
-                }}
-              >
-                <Square size={16} />
-                Stop
-              </button>
-            ) : (
-              <button
-                key="submit"
-                type="submit"
-                className="primary"
-                aria-label="Search"
-              >
-                <Send size={19} />
-                <span>Search</span>
-              </button>
-            )}
-          </form>
-          <div className="modes">
-            {[
-              ["ai", Sparkles, "AI Search"],
-              ["web", Globe, "Web Search"],
-            ].map(([v, Icon, label]) => (
-              <button
-                key={v}
-                disabled={!!task}
-                aria-pressed={mode === v}
-                onClick={() => {
-                  setMode(v);
+      <div className={collapsed ? "shell collapsed" : "shell"}>
+        <Sidebar
+          collapsed={collapsed}
+          collapse={() => collapse(!collapsed)}
+          expand={() => setOpen(true)}
+          loadMore={cursor ? () => refresh(cursor) : null}
+          {...{ rows, id, go, remove, open, saved, selectHistory }}
+          close={() => setOpen(false)}
+        />
+        <main className={open ? "obscured" : ""}>
+          <nav>
+            <button
+              className="mobile"
+              title="Menu"
+              onClick={() => setOpen(true)}
+            >
+              <Menu />
+            </button>
+            <div className="grow" />
+            <button title="Toggle theme" onClick={theme.toggle}>
+              {theme.dark ? <Moon /> : <Sun />}
+            </button>
+            <button
+              title="Account"
+              onClick={() => modal(user ? "Settings" : "Login")}
+            >
+              <UserRound />
+            </button>
+          </nav>
+          <div className={home ? "home" : "results"}>
+            {home && <Hero />}
+            {home && (
+              <Composer
+                input={input}
+                value={query}
+                change={setQuery}
+                submit={() => run(query)}
+                mode={mode}
+                select={(m) => {
+                  setMode(m);
                   setError(null);
                 }}
-              >
-                <Icon size={17} />
-                {label}
-              </button>
-            ))}
-          </div>
-          {home && mode === "ai" && (
-            <p className="text-center muted text-sm mt-3">
-              Gemini answers without live web search.
-            </p>
-          )}
-          {current && (!task || task.path) && (
-            <Suspense fallback={<p>Loading answers…</p>}>
-              {current.messages.map((m, i) =>
-                m.role === "user" ? (
-                  <h2 className="question" key={i}>
-                    {m.content}
-                  </h2>
-                ) : (
-                  <Answer
-                    key={i}
-                    message={m}
-                    last={i === current.messages.length - 1}
-                    saved={current.isSaved}
-                    onSave={save}
-                    busy={!!task}
-                    redo={() =>
-                      run(current.messages.at(-2).content, "/regenerate")
-                    }
-                  />
-                ),
+              />
+            )}
+            <div className="thread">
+              {current && (!task || task.path) && (
+                <Suspense fallback={<p>Loading answers…</p>}>
+                  {current.messages.map((m, i) =>
+                    m.role === "user" ? (
+                      <h2 className="question" key={i}>
+                        {m.content}
+                      </h2>
+                    ) : (
+                      <Answer
+                        key={i}
+                        message={m}
+                        last={i === current.messages.length - 1}
+                        saved={current.isSaved}
+                        onSave={save}
+                        busy={!!task}
+                        redo={() =>
+                          run(current.messages.at(-2).content, "/regenerate")
+                        }
+                      />
+                    ),
+                  )}
+                </Suspense>
               )}
-            </Suspense>
-          )}
-          {task && (
-            <section className="panel mt-6">
-              <h3>
-                <LoaderCircle className="animate-spin accent" />
-                {mode === "web"
-                  ? "Searching the web and writing…"
-                  : "Generating answer…"}
-              </h3>
-              <b>{task.question}</b>
-              <p className="whitespace-pre-wrap">{partial}</p>
-            </section>
-          )}
-          {error && (
-            <section role="alert" className="panel mt-5">
-              {error.text}
-              <div className="flex gap-4 mt-2 accent">
-                {error.retry && (
-                  <button
-                    onClick={() => {
-                      setError(null);
-                      error.retry();
-                    }}
-                  >
-                    Retry
-                  </button>
-                )}
-                {error.fallback && (
-                  <button onClick={error.fallback}>
-                    Continue without live search
-                  </button>
-                )}
-              </div>
-            </section>
-          )}
-          <div ref={bottom} />
-          {current && !task && (
-            <footer>
-              <form
-                className="search"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  run(follow, "/follow-up");
-                }}
-              >
-                <Sparkles className="accent" />
-                <input
-                  placeholder="Ask a follow-up question..."
-                  aria-label="Follow-up question"
-                  value={follow}
-                  maxLength={500}
-                  onChange={(e) => setFollow(e.target.value)}
+              {task && (
+                <section className="panel mt-6">
+                  <h3>
+                    <LoaderCircle className="animate-spin accent" />
+                    {mode === "web"
+                      ? "Searching the web and writing…"
+                      : "Generating answer…"}
+                  </h3>
+                  <b>{task.question}</b>
+                  <p className="whitespace-pre-wrap">{partial}</p>
+                </section>
+              )}
+              {error && (
+                <section role="alert" className="panel mt-5">
+                  {error.text}
+                  <div className="flex gap-4 mt-2 accent">
+                    {error.retry && (
+                      <button
+                        onClick={() => {
+                          setError(null);
+                          error.retry();
+                        }}
+                      >
+                        Retry
+                      </button>
+                    )}
+                    {error.fallback && (
+                      <button onClick={error.fallback}>
+                        Continue without live search
+                      </button>
+                    )}
+                  </div>
+                </section>
+              )}
+              <div ref={bottom} />
+            </div>
+            {!home && (
+              <footer>
+                <Composer
+                  follow={!!current}
+                  value={current ? follow : query}
+                  change={current ? setFollow : setQuery}
+                  submit={() =>
+                    current ? run(follow, "/follow-up") : run(query)
+                  }
+                  mode={mode}
+                  select={(m) => {
+                    setMode(m);
+                    setError(null);
+                  }}
+                  task={task}
+                  cancel={cancel}
                 />
-                <button title="Send follow-up" className="new">
-                  <Send size={20} />
-                </button>
-              </form>
-            </footer>
-          )}
-        </div>
-      </main>
+              </footer>
+            )}
+          </div>
+        </main>
+      </div>
       {page && <Dialog page={page} key={page} />}
     </UI.Provider>
   );
