@@ -1,0 +1,36 @@
+name: searchmind
+x-service: &service
+  build: ./server
+  env_file: ./server/.env
+  environment:
+    NODE_ENV: development
+    PORT: "5000"
+    CLIENT_URL: http://localhost:5173
+    REDIS_URL: redis://redis:6379
+    TRUST_PROXY_HOPS: "1"
+    ENABLE_JOBS: "${ENABLE_JOBS:-false}"
+  depends_on:
+    redis:
+      condition: service_healthy
+services:
+  api:
+    <<: *service
+  worker:
+    <<: *service
+    profiles: [jobs]
+    command: ["node", "src/jobs/worker.js"]
+  client:
+    build: ./client
+    depends_on: [api]
+    ports: ["127.0.0.1:5173:8080"]
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes: ["queues:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+volumes:
+  queues:

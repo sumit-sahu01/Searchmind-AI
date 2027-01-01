@@ -14,3 +14,13 @@
 | usage | String identity (guest prefix for guests), UTC date, requestCount and timestamps. Unique identity/date pair and seven-day TTL on updatedAt |
 
 Each message stores role, content, sources, searchMode, model, suggestions and createdAt. A source stores sourceId, title, url, domain and snippet. A conversation is limited to 20 pairs. Clearing history deletes conversations including saved ones. Usage remains until TTL cleanup. Guest conversation bodies stay in memory. With Atlas connected guest usage can persist by pseudonymous identity.
+
+## Version 2 indexes and pagination
+
+Users now have a role defaulting to user. Sessions reference a user, store a rotating token digest and record expiration, rotation and revocation. An expiresAt TTL index reclaims obsolete sessions. A userId plus revokedAt index supports logout-all. Validity checks also use the primary key and explicit timestamp comparisons.
+
+History sorts descending by updatedAt and _id. Owner and owner-plus-saved prefixes support the two list queries. The ID gives a deterministic order when timestamps tie. The next-page predicate seeks below the last timestamp or below the ID at equal timestamps. The opaque base64url cursor contains just that pair. It grants no access. Each query reapplies the authenticated owner. Page size defaults to 25 and caps at 50. List projections omit message bodies. Read-only account history uses lean. Writes use optimistic concurrency. Changes between pages can move items, so refresh to see newly updated records.
+
+With a suitable compound index a bounded range scan typically costs a B-tree seek plus the number of matching entries scanned, roughly O(log N + page size) under selective filters. Residual filters, scatter, sorting and document fetches can increase work. Indexes use O(N) storage and every relevant write maintains them. Usage has a date and count index for the worker rollup. All sessions and message schemas are additive. Avoid removing old indexes until planner output and traffic support doing so.
+
+Run npm run explain from server. This disables automatic index and collection creation and prints only aggregate plan fields. The default owner is synthetic. Set EXPLAIN_USER_ID privately to a representative authorized staging ID for nonempty results. During development both pre-upgrade Atlas plans used IXSCAN and SORT and returned zero records for the synthetic owner. This establishes no latency or throughput improvement. Create the new indexes in a planned window through Mongoose startup or Atlas and compare plans. Do not drop existing indexes automatically.

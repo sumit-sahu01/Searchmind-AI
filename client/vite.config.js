@@ -1,7 +1,7 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwind from "@tailwindcss/vite";
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   build: {
     rolldownOptions: {
       output: {
@@ -15,7 +15,9 @@ export default defineConfig({
     proxy: {
       "/api":
         "http://127.0.0.1:" +
-        (loadEnv("development", "../server", "PORT").PORT || 5000),
+        (command === "serve"
+          ? loadEnv("development", "../server", "PORT").PORT || 5000
+          : 5000),
     },
   },
-});
+}));

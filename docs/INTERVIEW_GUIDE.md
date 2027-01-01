@@ -408,13 +408,13 @@
 
 **Hinglish** — Server memory mein temporary data hai.
 
-**Interview answer** — An owner-keyed Map holds up to ten conversations per guest and 300 overall, with expiry after about an hour since update.
+**Interview answer** — Configured Redis holds temporary threads by owner. Without Redis an owner-keyed Map holds up to ten conversations per guest and 300 overall, with expiry after about an hour since update.
 
 ### 67. What happens on an Atlas outage?
 
 **Hinglish** — Account operations temporarily rukte hain.
 
-**Interview answer** — Account operations depend on Atlas. Guest usage can fall back to memory, so enforcement can vary across outages.
+**Interview answer** — Account operations depend on Atlas. Production search fails closed when durable usage accounting is unavailable. Development guests have a local fallback.
 
 ### 68. What is authentication?
 
@@ -450,7 +450,7 @@
 
 **Hinglish** — Browser cookie clear hoti hai.
 
-**Interview answer** — Logout expires the browser cookie. Immediate server-wide revocation would require a session store or a version check.
+**Interview answer** — Logout revokes the current Atlas session. Logout-all revokes the owner's active sessions. A replayed refresh token invalidates its session.
 
 ### 74. What does HttpOnly protect?
 
@@ -702,7 +702,7 @@
 
 **Hinglish** — Shared state aur pagination chahiye.
 
-**Interview answer** — Move guest storage, locks and burst counters to a shared service. Paginate history and monitor provider capacity.
+**Interview answer** — Enable Redis for shared guest storage, locks and counters. Verify cursor indexes with explain and monitor provider capacity.
 
 ### 115. How would you measure performance?
 

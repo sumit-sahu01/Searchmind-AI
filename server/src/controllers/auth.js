@@ -1,16 +1,14 @@
 import bcrypt from "bcrypt";
 import { User } from "../models/index.js";
-import { issue, requireDatabase, clear } from "../middleware/session.js";
+import { issue, requireDatabase } from "../middleware/session.js";
 import { field, fail } from "../middleware/errors.js";
 function profile(user) {
-  return user ? { id: user.id, name: user.name, email: user.email } : null;
+  return user
+    ? { id: user.id, name: user.name, email: user.email, role: user.role }
+    : null;
 }
 export function me(req, res) {
   res.json({ user: profile(req.user) });
-}
-export function logout(req, res) {
-  clear(res);
-  res.json({ user: null });
 }
 export function authenticate(register) {
   return async (req, res) => {
@@ -40,7 +38,7 @@ export function authenticate(register) {
       if (!user || !(await bcrypt.compare(password, user.passwordHash)))
         throw fail(401, "Incorrect email or password.");
     }
-    issue(res, user.id);
+    await issue(res, user.id);
     res.status(register ? 201 : 200).json({ user: profile(user) });
   };
 }

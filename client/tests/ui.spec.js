@@ -145,3 +145,102 @@ test("follow up, regenerate, save, reopen and delete", async ({ page }) => {
   await page.getByTitle("Delete search").click();
   await expect(page.getByText("Suggested questions")).toBeVisible();
 });
+
+test("an expired access cookie triggers one refresh and retries the original search", async ({
+  page,
+}) => {
+  let refreshed = 0,
+    attempts = 0,
+    expired = false;
+  await page.route("**/api/auth/me", (r) =>
+    r.fulfill(
+      expired
+        ? { status: 401, json: { code: "ACCESS_EXPIRED" } }
+        : { json: { user: { name: "Test", email: "test@example.org" } } },
+    ),
+  );
+  await page.route("**/api/auth/refresh", (r) => {
+    refreshed++;
+    expired = false;
+    return r.fulfill({ json: { ok: true } });
+  });
+  await page.route("**/api/conversations", (r) =>
+    r.fulfill({ json: { conversations: [] } }),
+  );
+  await page.route("**/api/search", (r) => {
+    attempts++;
+    if (attempts === 1) {
+      expired = true;
+      return r.fulfill({ status: 401, json: { code: "ACCESS_EXPIRED" } });
+    }
+    return r.fulfill({
+      json: {
+        conversation: {
+          _id: "topic",
+          messages: [
+            { role: "user", content: "Question" },
+            {
+              role: "assistant",
+              content: "Session restored",
+              searchMode: "ai",
+            },
+          ],
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  await expect(page.getByText("test@example.org")).toBeVisible();
+  await page.getByText(/What is DevOps/).click();
+  await expect(page.getByText("Session restored")).toBeVisible();
+  expect(refreshed).toBe(1);
+  expect(attempts).toBe(2);
+});
+test("an object error does not blank the screen", async ({ page }) => {
+  await page.route("**/api/search", (r) =>
+    r.fulfill({ status: 502, json: { error: { internal: "private" } } }),
+  );
+  await page.goto("/");
+  await page.getByText(/What is DevOps/).click();
+  await expect(page.getByRole("alert")).toContainText("Cannot reach");
+  await expect(page.getByText("Retry")).toBeVisible();
+});
+test("Swagger serves the browser-readable development contract", async ({
+  page,
+}) => {
+  await page.goto("/api/docs/");
+  await expect(
+    page.getByText("/api/auth/refresh", { exact: true }).first(),
+  ).toBeVisible();
+});
+
+test("production aliases redirect before making API requests", async ({
+  page,
+}) => {
+  const { readFile } = await import("node:fs/promises");
+  const target = "https://searchmind-ai.vercel.app";
+  const alias = "https://searchmind-test.vercel.app";
+  let called = false;
+  await page.route(target + "/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<p>Canonical</p>" }),
+  );
+  await page.route(alias + "/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.startsWith("/api/")) {
+      called = true;
+      return route.abort();
+    }
+    const asset = /^\/assets\/[\w.-]+$/.test(path);
+    return route.fulfill({
+      body: await readFile(asset ? "dist" + path : "dist/index.html"),
+      contentType: !asset
+        ? "text/html"
+        : path.endsWith(".css")
+          ? "text/css"
+          : "application/javascript",
+    });
+  });
+  await page.goto(alias + "/thread?view=saved#reply");
+  await expect(page).toHaveURL(target + "/thread?view=saved#reply");
+  expect(called).toBe(false);
+});

@@ -72,3 +72,13 @@ Sab paths ke pehle /api aata hai. [Exact examples](API_DOCUMENTATION.md) se body
 ## Practice
 
 server/tests/api.test.js mein ek assertion badal kar failure samjho aur restore karo. client/tests/ui.spec.js mein viewport aur retry flow dekho. render.yaml backend build define karta hai. client/vercel.json mein actual Render hostname bharna zaroori hai. Lockfiles dependency versions fix karti hain. .env.example sirf setting names aur safe defaults dikhata hai.
+
+## Version 2 ka flow
+
+Login ke baad browser ko 15 minute ka access JWT aur ek refresh cookie milti hai. Atlas ke sessions collection mein refresh token ka hash rehta hai. Browser expired access par auth/refresh call karta hai. Atomic update ke baad purana token dobara use hua toh us session ka access revoke hota hai. Settings se sabhi devices logout kar sakte ho. Role server database se check karta hai. Registration form admin nahi bana sakta.
+
+middleware/validation.js Zod se body aur cursor fields check karta hai. middleware/budget.js IP aur user counters, provider budget aur concurrent search slots control karta hai. Redis configured hai toh instances counters share karte hain. Production mein Atlas unavailable ho toh daily usage silently bypass nahi hota. History mein Load older searches agle cursor se next page laata hai.
+
+services/llm.js provider select karta hai. prompts/index.js rewrite, answer aur evaluation templates alag rakhta hai. Rewrite ka JSON parse hone ke baad hi web search hoti hai. services/redis.js sirf allowlisted public guest sawaalon ke excerpts share karta hai. Admin jobs/queue.js se ek date ka analytics job submit kar sakta hai. jobs/worker.js alag process mein aggregate count nikaalta hai. Iske liye Redis aur worker enable karne padenge.
+
+routes/docs.js se OpenAPI banta hai. services/metrics.js request ID aur timing record karta hai. Debug karte waqt request ID se logs match karo. Password, API key aur conversation text ko logs mein mat daalo.

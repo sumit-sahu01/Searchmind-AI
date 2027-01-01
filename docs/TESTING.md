@@ -18,3 +18,11 @@ Inside client run `npm run lint` and `npm run build`. Start both development ser
 - [ ] Test keyboard navigation, sidebar dismissal, long code blocks, dark mode persistence and small-screen follow-up input.
 - [ ] Verify stale guest history expires and new guest identity cannot access previous history.
 - [ ] Follow the deployment checks on a separate device after stopping the development servers.
+
+## Version 2 verification
+
+Use Node 24 and npm ci in each package. Server npm test runs the original Node/Supertest suite followed by Vitest tests for session replay, RBAC, OpenAPI validation and route coverage, pagination, safety, cache behavior and provider doubles. Run client npm test with both dev servers running. Its pretest rebuilds dist. Chrome intercepts production alias requests using only those local assets. No hosted model calls are needed.
+
+Run an isolated Redis 7 instance with no production data. From server, use `REDIS_URL=redis://127.0.0.1:6379/15 npm run test:redis`. The integration test writes real keys and processes a BullMQ job on that disposable instance. Use a separate server from production and never repoint the test at a shared database. CI provides a disposable service. For a worker smoke test, start a dedicated queue and worker against a staging Atlas database, submit a completed date, check status, terminate with SIGTERM and verify graceful completion.
+
+Before production, use synthetic staging accounts to check session revocation in two browsers. Test a second page containing equal timestamps, missing Redis, concurrent searches, provider latency and timeouts, model eligibility, shared NAT throttling and login after a rolling release. Check the mobile drawer, form error fallback and the production alias redirect. Verify HTTPS response cookies and cache headers on the canonical domain.

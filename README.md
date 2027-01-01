@@ -66,7 +66,14 @@ Open http://localhost:5173. Use localhost consistently for the origin check. Wit
 
 Run `npm --prefix server test`, lint each package with `npm --prefix client run lint` and `npm --prefix server run lint`, then `npm --prefix client run build`. For browser tests run `npm --prefix client test` with Chrome and both servers running. See [testing](docs/TESTING.md).
 
-Initialize an empty GitHub remote, push reviewed files, deploy server on Render and set the real proxy host before deploying client on Vercel. Follow [deployment](docs/DEPLOYMENT.md). The checked-in proxy deliberately uses an invalid hostname until configured.
+The existing [public site](https://searchmind-ai.vercel.app) proxies /api to the Render service. A local checkout can be ahead of that deployment. See [production operations](docs/OPERATIONS.md), [deployment](docs/DEPLOYMENT.md) and [security checks](docs/SECURITY.md) before release.
+
+## Version 2 development
+
+- Short-lived JWT access and rotating, revocable sessions. Public accounts default to user. Admin access is provisioned outside the web app.
+- Cursor history, strict Zod inputs, structured logging, usage counters and request identifiers. Open [development Swagger UI](http://localhost:5173/api/docs/) while both servers run. The machine-readable contract lives at /api/openapi.json.
+- Redis is optional. REDIS_URL enables shared throttling, temporary guest storage, session metadata and allowlisted public evidence caching. Leave ENABLE_JOBS false unless a BullMQ analytics worker is available.
+- For container development, copy server/.env.example to server/.env only if absent. Configure Atlas and keys, stop any service on port 5173 and run `docker compose up --build`. To include a worker run `ENABLE_JOBS=true docker compose --profile jobs up --build`. This runs the Vite build behind Nginx and uses the existing Atlas cloud database. Redis stays on the internal Compose network. Use a separate development database and approved IP. See [tests](docs/TESTING.md) for disposable Redis verification.
 
 ## Read further
 
@@ -74,6 +81,6 @@ Initialize an empty GitHub remote, push reviewed files, deploy server on Render 
 
 ## Limits and next steps
 
-This app uses hosted models. It performs no training. Providers receive questions and selected context. Avoid private queries. A valid reference ID only identifies a retrieved page. Check its claims yourself. Provider plans, regional access, free quotas and cold starts vary. Guest data and burst limits are process-local. Clearing cookies starts a new guest identity. Quotas count attempts, including failures after admission. Bookmarks share the life of their conversation. Logout clears the browser cookie and a copied token can remain valid until expiration.
+This app uses hosted models. It performs no training. Providers receive questions and selected context. Avoid private queries. A valid reference ID only identifies a retrieved page. Check its claims yourself. Provider plans, regional access, free quotas and cold starts vary. Guest storage and burst limits are process-local without Redis. Clearing cookies starts a new guest identity. Quotas count attempts, including failures after admission. Bookmarks share the life of their conversation. Logout revokes the server session. An in-flight request may still finish.
 
-Before a large public rollout, add shared rate limits, session revocation, abuse monitoring, pagination, email verification, backup/restore drills and evaluated citation quality. Review provider privacy terms and configure budget alerts.
+Before a large public rollout, add production alerting, email verification, backup/restore drills and evaluated citation quality. Review provider privacy terms and configure budget alerts.

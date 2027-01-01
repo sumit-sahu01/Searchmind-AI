@@ -61,9 +61,23 @@ export default function App() {
       fallback: e.code === "WEB" ? fallback : null,
     });
   }
-  async function refresh() {
+  const [cursor, setCursor] = useState(null);
+  async function refresh(after = null) {
     try {
-      setRows((await api.get("/conversations")).data.conversations);
+      const { data } = await api.get("/conversations", {
+        params: after ? { cursor: after } : undefined,
+      });
+      setCursor(data.nextCursor);
+      setRows((old) =>
+        after
+          ? [
+              ...old,
+              ...data.conversations.filter(
+                (item) => !old.some((r) => r._id === item._id),
+              ),
+            ]
+          : data.conversations,
+      );
     } catch (e) {
       problem(e, refresh);
     }
@@ -191,6 +205,7 @@ export default function App() {
   return (
     <UI.Provider value={{ user, modal, ...theme }}>
       <Sidebar
+        loadMore={cursor ? () => refresh(cursor) : null}
         {...{ rows, id, go, remove, open }}
         close={() => setOpen(false)}
       />

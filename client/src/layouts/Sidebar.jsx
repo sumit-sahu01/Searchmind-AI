@@ -12,7 +12,15 @@ import {
 import { Brand, Logo } from "../components/Brand";
 import { UI } from "../context/UI";
 import { group } from "../utils/dates";
-export default function Sidebar({ rows, id, go, remove, open, close }) {
+export default function Sidebar({
+  loadMore,
+  rows,
+  id,
+  go,
+  remove,
+  open,
+  close,
+}) {
   const { user, modal } = useContext(UI);
   const [saved, setSaved] = useState(false);
   const groups = Object.groupBy(
@@ -102,6 +110,11 @@ export default function Sidebar({ rows, id, go, remove, open, close }) {
               ))}
             </section>
           ))}
+          {loadMore && (
+            <button className="nav" onClick={loadMore}>
+              Load older searches
+            </button>
+          )}
         </div>
         {!user && (
           <button className="login" onClick={() => modal("Login")}>

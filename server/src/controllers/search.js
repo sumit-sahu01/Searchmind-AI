@@ -1,17 +1,18 @@
 import { Conversation } from "../models/index.js";
 import { read, charge, persist } from "../services/history.js";
 import { field, fail } from "../middleware/errors.js";
-import * as gemini from "../services/gemini.service.js";
+import { llm } from "../services/llm.js";
+import { reserve } from "../middleware/budget.js";
+import { metrics, timed } from "../services/metrics.js";
+import { publicResults } from "../services/redis.js";
 import { retrieve } from "../services/tavily.service.js";
-const pending = new Set();
+
 export function search(action) {
   return async (req, res) => {
     const { conversationId, searchMode = "web" } = req.body;
     if (!["ai", "web"].includes(searchMode))
       throw fail(400, "Invalid search mode.");
-    if (pending.has(req.owner))
-      throw fail(409, "Another search is in progress.");
-    pending.add(req.owner);
+    const release = await reserve(req.owner);
     const controller = new AbortController();
     res.on("close", () => controller.abort());
     const signal = AbortSignal.any([
@@ -29,8 +30,8 @@ export function search(action) {
         action === "redo"
           ? previous.messages.at(-2).content
           : field(req.body.question);
-      const provider = req.app.locals.provider || gemini;
-      provider.checkGemini();
+      const provider = req.app.locals.provider || llm;
+      provider.check();
       if (
         searchMode === "web" &&
         !process.env.TAVILY_API_KEY &&
@@ -42,12 +43,20 @@ export function search(action) {
           "WEB",
         );
       await charge(req);
+      metrics.searches++;
       let sources = [];
       if (searchMode === "web") {
         const query = messages.length
           ? await provider.rewrite(question, messages, signal)
           : question;
-        sources = await (req.app.locals.retrieve || retrieve)(query, signal);
+        const fetchSources = () =>
+          timed("tavily", () =>
+            (req.app.locals.retrieve || retrieve)(query, signal),
+          );
+        sources =
+          messages.length || req.user
+            ? await fetchSources()
+            : await publicResults(query, fetchSources);
       }
       const streaming = req.get("Accept") === "application/x-ndjson";
       const emit = (text) => {
@@ -68,7 +77,7 @@ export function search(action) {
       const row =
         previous ||
         new Conversation({ userId: req.owner, title: question.slice(0, 120) });
-      const meta = { searchMode, model: provider.model };
+      const meta = { searchMode, model: result.model || provider.model };
       row.messages = [
         ...messages,
         { role: "user", content: question, ...meta },
@@ -80,7 +89,7 @@ export function search(action) {
         res.end(JSON.stringify(data) + "\n");
       } else res.json(data);
     } finally {
-      pending.delete(req.owner);
+      release();
     }
   };
 }

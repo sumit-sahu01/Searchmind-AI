@@ -46,6 +46,15 @@ export default function Dialog({ page }) {
           >
             {user ? "Log out" : "Log in"}
           </button>
+          {user && (
+            <button
+              className="nav mt-3"
+              disabled={busy}
+              onClick={() => submit("logout-all")}
+            >
+              Log out on all devices
+            </button>
+          )}
         </>
       ) : (
         <form

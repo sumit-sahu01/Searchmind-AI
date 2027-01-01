@@ -5,7 +5,7 @@ import mongoose from "mongoose";
 import bcrypt from "bcrypt";
 import { app } from "../src/app.js";
 import { origin } from "../src/config/env.js";
-import { User, Usage, Conversation } from "../src/models/index.js";
+import { Session, User, Usage, Conversation } from "../src/models/index.js";
 import { parseAnswer } from "../src/utils/prompt.js";
 import { normalize } from "../src/services/tavily.service.js";
 import { fail } from "../src/middleware/errors.js";
@@ -18,7 +18,7 @@ const client = () =>
     .set("X-SearchMind", "1");
 const provider = {
   model: "unit",
-  checkGemini() {},
+  check() {},
   async answer(q, m, s, signal, emit) {
     emit("draft");
     return { content: q + " " + m.length };
@@ -50,6 +50,9 @@ test("register, login, protected ownership and logout", async (t) => {
     delete mongoose.connection.readyState;
   });
   let account;
+  t.mock.method(Session, "create", async (row) => row);
+  t.mock.method(Session, "exists", async () => true);
+  t.mock.method(Session, "updateOne", async () => ({}));
   t.mock.method(User, "create", async (data) => (account = new User(data)));
   t.mock.method(User, "findOne", () => ({ select: async () => account }));
   t.mock.method(User, "findById", async (id) =>
@@ -72,10 +75,12 @@ test("register, login, protected ownership and logout", async (t) => {
     return this;
   });
   const row = (await post(c).expect(200)).body.conversation;
-  t.mock.method(Conversation, "findOne", async (filter) => {
-    assert.equal(filter.userId, account.id);
-    return null;
-  });
+  t.mock.method(Conversation, "findOne", (filter) => ({
+    lean: async () => {
+      assert.equal(filter.userId, account.id);
+      return null;
+    },
+  }));
   await c.get("/api/conversations/" + row._id).expect(404);
   await c.post("/api/auth/logout").expect(200);
   assert.equal((await c.get("/api/auth/me")).body.user, null);
@@ -145,6 +150,9 @@ test("daily budget", async () => {
   await post(c).expect(200);
   const r = await post(c).expect(429);
   assert.match(r.body.error, /Daily/);
+  assert.ok(
+    +r.headers["retry-after"] > 0 && +r.headers["retry-after"] <= 86400,
+  );
 });
 test("rate limiting by IP", async () => {
   const c = client();
@@ -152,9 +160,25 @@ test("rate limiting by IP", async () => {
     const r = await post(c, { question: "" });
     if (r.status === 429) {
       assert.equal(r.body.code, "RATE_LIMIT");
+      assert.ok(+r.headers["retry-after"] > 0);
       return;
     }
     assert.equal(r.status, 400);
   }
   assert.fail("Expected IP throttling");
+});
+test("origin fallback only when Origin absent, custom header always required", async () => {
+  const send = () =>
+    request(app)
+      .post("/api/auth/logout")
+      .set("Referer", origin + "/thread");
+  await send().expect(403);
+  await send().set("X-SearchMind", "1").expect(200);
+  for (const bad of [
+    "null",
+    "https://another.vercel.app",
+    origin + ".example.org",
+  ]) {
+    await send().set("X-SearchMind", "1").set("Origin", bad).expect(403);
+  }
 });

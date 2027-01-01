@@ -13,6 +13,11 @@ export function normalize(results) {
     if (
       !["https:", "http:"].includes(url.protocol) ||
       url.username ||
+      url.hostname === "localhost" ||
+      url.hostname.endsWith(".localhost") ||
+      (ipaddr.isValid(url.hostname.replace(/[[\]]/g, "")) &&
+        ipaddr.process(url.hostname.replace(/[[\]]/g, "")).range() !==
+          "unicast") ||
       url.password ||
       url.href.length > 2048 ||
       unique.has(url.href)
@@ -29,13 +34,19 @@ export function normalize(results) {
   }
   return [...unique.values()];
 }
+import { providerPermit } from "../middleware/budget.js";
+import { parse, question } from "../middleware/validation.js";
+import ipaddr from "ipaddr.js";
 export async function retrieve(query, signal) {
+  query = parse(question, query);
+  await providerPermit();
   const key = process.env.TAVILY_API_KEY;
   if (!key)
     throw fail(503, "Live search needs TAVILY_API_KEY in server/.env.", "WEB");
   try {
     const response = await fetch("https://api.tavily.com/search", {
       method: "POST",
+      redirect: "error",
       headers: {
         Authorization: "Bearer " + key,
         "Content-Type": "application/json",
@@ -46,7 +57,14 @@ export async function retrieve(query, signal) {
     if ([429, 432].includes(response.status))
       throw fail(429, "Live search limit reached.", "WEB");
     if (!response.ok) throw Error();
-    const sources = normalize((await response.json()).results);
+    let json = "";
+    for await (const part of response.body.pipeThrough(
+      new TextDecoderStream(),
+    )) {
+      json += part;
+      if (json.length > 1000000) throw Error();
+    }
+    const sources = normalize(JSON.parse(json).results);
     if (!sources.length) throw Error();
     return sources;
   } catch (e) {

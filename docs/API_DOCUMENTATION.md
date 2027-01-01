@@ -49,3 +49,19 @@ Example `{"error":"Conversation missing or expired.","code":"REQUEST_FAILED"}`. 
 | 429 | Provider, burst or daily limit |
 | 500 / 502 | Internal failure / unusable answer |
 | 503 / 504 | Provider, configuration or database unavailable / request deadline |
+
+## Version 2 additions
+
+Open /api/docs/ in development for the read-only Swagger UI. GET /api/openapi.json returns the OpenAPI 3.1 document generated from route contracts and Zod body schemas. Interactive docs are disabled in production. All mutations still require the custom header. An absent Origin may use the exact Referer origin. A mismatched Origin is always rejected. Errors include requestId and responses carry X-Request-ID. See [limits and session lifecycle](OPERATIONS.md).
+
+| Operation | Example input | Example output |
+|---|---|---|
+| GET /ready | No body | 200 `{"ok":true}` or 503 `{"ok":false}` |
+| POST /auth/refresh | Refresh cookie and empty body | `{"ok":true}` and two updated cookies |
+| POST /auth/logout-all | Current account session, empty body | `{"user":null}` |
+| GET /conversations?limit=10 | Use nextCursor as cursor on subsequent pages, also for /conversations/saved | `{"conversations":[],"nextCursor":null}` |
+| GET /admin/metrics | Admin only | `{"metrics":{"requests":1},"uptime":120}` (abbreviated) |
+| POST /admin/jobs | Admin only, `{"date":"2026-01-01"}` | 202 `{"id":"usage-2026-01-01","status":"waiting"}` |
+| GET /admin/jobs/usage-2026-01-01 | Admin only | `{"id":"usage-2026-01-01","status":"completed","attempts":1,"result":{"date":"2026-01-01","requests":0,"identities":0}}` |
+
+User profiles include role. Session failures include ACCESS_EXPIRED and REFRESH_REUSED. A 429 before streaming includes Retry-After. Shared Redis outages return 503 on protected traffic. Guest searches require a healthy usage store in production. The server refuses arbitrary extra request fields. A server-to-server client must still supply the configured Origin and custom header for writes.

@@ -22,4 +22,4 @@ The server never fetches user-supplied source URLs. It accepts only HTTP(S) sour
 
 Helmet sets API headers. Serve the UI over HTTPS. Require an exact production origin and keep the API private configuration on Render. Validate proxy hop counts in the deployed environment. A shared proxy IP can cause unrelated users to share burst limits. Avoid globally trusting forwarded IPs.
 
-Guest documents expire after about one hour since update, with ten per identity and 300 total per process. A session cookie lasts one day for guests and seven days for accounts. Account documents use Atlas. For horizontal scaling move guest state, locks and burst counters to a shared store and paginate history.
+Without Redis, guest documents expire after about one hour since update, with ten per identity and 300 total per process. Guest cookies last a day. Account access lasts 15 minutes with rotating refresh up to seven days. Atlas verifies account sessions. Redis can share guest records, expiring concurrency leases and counters. See [operations](OPERATIONS.md) for failure behavior and deployment requirements.

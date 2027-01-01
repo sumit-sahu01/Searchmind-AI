@@ -1,12 +1,13 @@
 {
   "name": "client",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "",
   "scripts": {
     "lint": "eslint src tests",
     "dev": "vite",
     "build": "vite build",
-    "test": "playwright test"
+    "test": "playwright test",
+    "pretest": "npm run build"
   },
   "keywords": [],
   "author": "",
