@@ -10,6 +10,18 @@ import { UI } from "./context/UI";
 import { useTheme } from "./hooks/useTheme";
 import { api, search, explain } from "./services/api";
 const Answer = lazy(() => import("./components/Answer"));
+// Match only complete social greetings, never a question that starts with one.
+function isGreeting(text) {
+  const phrase = text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[.,!?।…]+/gu, " ")
+    .trim()
+    .replace(/\s+/gu, " ");
+  return /^(?:(?:hi|hey|hello|namaste|नमस्ते|नमस्कार)(?: there)?|good (?:morning|afternoon|evening)|(?:(?:hi|hey|hello) )?(?:how (?:are|r) (?:you|u)(?: doing| today)?|hru|kaise ho|kya haal hai|कैसे हो|क्या हाल है))$/u.test(
+    phrase,
+  );
+}
 export default function App() {
   const { id } = useParams(),
     navigate = useNavigate();
@@ -124,7 +136,9 @@ export default function App() {
         );
         setThread(data.conversation);
         setQuery(data.conversation.messages[0].content);
-        setMode(data.conversation.messages.at(-1).searchMode);
+        const lastQuestion = data.conversation.messages.at(-2)?.content;
+        if (!isGreeting(lastQuestion || ""))
+          setMode(data.conversation.messages.at(-1).searchMode);
       } catch (e) {
         if (!controller.signal.aborted) problem(e, load);
       }
@@ -192,12 +206,13 @@ export default function App() {
     if (!path) setQuery(question);
     const controller = new AbortController();
     active.current = controller;
-    setTask({ question, path });
+    const requestMode = isGreeting(question) ? "ai" : searchMode;
+    setTask({ question, path, requestMode });
     if (path) setTimeout(() => bottom.current?.scrollIntoView(), 50);
     try {
       const result = await search(
         path,
-        { question, searchMode, conversationId: id },
+        { question, searchMode: requestMode, conversationId: id },
         controller.signal,
         show,
       );
@@ -301,7 +316,7 @@ export default function App() {
                 <section className="panel mt-6">
                   <h3>
                     <LoaderCircle className="animate-spin accent" />
-                    {mode === "web"
+                    {task.requestMode === "web"
                       ? "Searching the web and writing…"
                       : "Generating answer…"}
                   </h3>

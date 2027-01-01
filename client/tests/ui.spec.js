@@ -485,3 +485,50 @@ test("phone keeps long code inside the thread and composer accessible", async ({
   await page.getByTitle("New Chat").click();
   await expect(page.getByLabel("Search question")).toBeFocused();
 });
+
+test("standalone greetings skip retrieval while real questions retain web mode", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 393, height: 800 });
+  const requests = [];
+  await page.route("**/api/search**", (route) => {
+    const data = route.request().postDataJSON();
+    requests.push(data.searchMode);
+    return route.fulfill({
+      json: {
+        conversation: {
+          _id: "greeting",
+          messages: [
+            { role: "user", content: data.question },
+            {
+              role: "assistant",
+              content: "Response " + requests.length,
+              searchMode: data.searchMode,
+              sources: [],
+            },
+          ],
+        },
+      },
+    });
+  });
+  await page.goto("/");
+  for (const [index, question] of [
+    "How r u?",
+    "Hi, how are you doing!",
+    "कैसे हो?",
+    "What does how r u mean?",
+    "Hello, what is the weather today?",
+  ].entries()) {
+    const field = page.getByLabel(
+      index ? "Follow-up question" : "Search question",
+    );
+    await field.fill(question);
+    await field.press("Enter");
+    await expect(page.getByText("Response " + (index + 1))).toBeVisible();
+    if (index === 0) {
+      await expect(page.getByText("Gemini · No live search")).toBeVisible();
+      await expect(page.locator(".sources")).toHaveCount(0);
+    }
+  }
+  expect(requests).toEqual(["ai", "ai", "ai", "web", "web"]);
+});
