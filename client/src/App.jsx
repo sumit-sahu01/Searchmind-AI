@@ -42,6 +42,9 @@ export default function App() {
   const current = thread?._id === id ? thread : null;
   function cancel() {
     active.current?.abort();
+    finish();
+  }
+  function finish() {
     active.current = null;
     setTask(null);
     show("");
@@ -62,11 +65,29 @@ export default function App() {
     });
   }
   const [cursor, setCursor] = useState(null);
+  const [saved, setSaved] = useState(false);
+  // Reads that finish after a view change must not replace the newer page.
+  const historyView = useRef({ saved: false, request: 0 });
+  function selectHistory(onlySaved) {
+    if (onlySaved === historyView.current.saved) return;
+    historyView.current.saved = onlySaved;
+    setSaved(onlySaved);
+    setRows([]);
+    setCursor(null);
+    refresh();
+  }
   async function refresh(after = null) {
+    const request = ++historyView.current.request;
+    const path = historyView.current.saved
+      ? "/conversations/saved"
+      : "/conversations";
     try {
-      const { data } = await api.get("/conversations", {
+      const { data } = await api.get(path, {
         params: after ? { cursor: after } : undefined,
       });
+      if (request !== historyView.current.request) return;
+      if (!Array.isArray(data?.conversations))
+        throw new Error("Invalid history response");
       setCursor(data.nextCursor);
       setRows((old) =>
         after
@@ -79,7 +100,8 @@ export default function App() {
           : data.conversations,
       );
     } catch (e) {
-      problem(e, refresh);
+      if (request === historyView.current.request)
+        problem(e, () => refresh(after));
     }
   }
   async function init() {
@@ -197,7 +219,7 @@ export default function App() {
           () => run(question, path, "ai"),
         );
     } finally {
-      if (active.current === controller) cancel();
+      if (active.current === controller) finish();
     }
   }
   const ask = (q) => run(q, "/follow-up");
@@ -206,7 +228,7 @@ export default function App() {
     <UI.Provider value={{ user, modal, ...theme }}>
       <Sidebar
         loadMore={cursor ? () => refresh(cursor) : null}
-        {...{ rows, id, go, remove, open }}
+        {...{ rows, id, go, remove, open, saved, selectHistory }}
         close={() => setOpen(false)}
       />
       <main>
@@ -266,12 +288,25 @@ export default function App() {
               </button>
             )}
             {task ? (
-              <button type="button" className="primary" onClick={cancel}>
+              <button
+                key="stop"
+                type="button"
+                className="primary"
+                onClick={(event) => {
+                  event.preventDefault();
+                  cancel();
+                }}
+              >
                 <Square size={16} />
                 Stop
               </button>
             ) : (
-              <button className="primary" aria-label="Search">
+              <button
+                key="submit"
+                type="submit"
+                className="primary"
+                aria-label="Search"
+              >
                 <Send size={19} />
                 <span>Search</span>
               </button>

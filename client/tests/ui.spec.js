@@ -99,7 +99,9 @@ test("follow up, regenerate, save, reopen and delete", async ({ page }) => {
     if (request.method() === "PATCH")
       conversation.isSaved = request.postDataJSON().isSaved;
     return route.fulfill({
-      json: request.url().endsWith("/conversations")
+      json: ["/api/conversations", "/api/conversations/saved"].includes(
+        new URL(request.url()).pathname,
+      )
         ? {
             conversations:
               !deleted && conversation.messages.length ? [conversation] : [],
@@ -243,4 +245,113 @@ test("production aliases redirect before making API requests", async ({
   await page.goto(alias + "/thread?view=saved#reply");
   await expect(page).toHaveURL(target + "/thread?view=saved#reply");
   expect(called).toBe(false);
+});
+
+test("only Stop aborts a search, never a completed answer", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const original = window.fetch;
+    window.searchSignals = [];
+    window.fetch = (input, init) => {
+      if (String(input).endsWith("/api/search"))
+        window.searchSignals.push(init.signal);
+      return original(input, init);
+    };
+  });
+  let release;
+  const waiting = new Promise((resolve) => {
+    release = resolve;
+  });
+  let n = 0;
+  await page.route("**/api/search", async (route) => {
+    if (++n === 1) {
+      await waiting;
+      return route.abort().catch(() => {});
+    }
+    return route.fulfill({
+      contentType: "application/x-ndjson",
+      body:
+        JSON.stringify({
+          conversation: {
+            _id: "complete",
+            title: "Done",
+            messages: [
+              { role: "user", content: "Sample" },
+              {
+                role: "assistant",
+                searchMode: "ai",
+                content: "Finished normally",
+              },
+            ],
+          },
+        }) + "\n",
+    });
+  });
+  await page.goto("/");
+  await page.getByText(/What is DevOps/).click();
+  await expect.poll(() => n).toBe(1);
+  await page.getByText("Stop", { exact: true }).click();
+  release();
+  await expect(page.getByText("Suggested questions")).toBeVisible();
+  expect(n).toBe(1);
+  await page.getByText(/What is DevOps/).click();
+  await expect(page.getByText("Finished normally")).toBeVisible();
+  expect(
+    await page.evaluate(() => window.searchSignals.map((s) => s.aborted)),
+  ).toEqual([true, false]);
+});
+
+test("saved searches include older results outside the first history page", async ({
+  page,
+}) => {
+  await page.route("**/api/conversations**", (route) => {
+    const url = new URL(route.request().url());
+    const saved = url.pathname.endsWith("/saved");
+    const more = url.searchParams.has("cursor");
+    return route.fulfill({
+      json: {
+        conversations: [
+          {
+            _id: saved ? (more ? "older" : "old") : "recent",
+            title: saved
+              ? more
+                ? "Oldest bookmark"
+                : "Older bookmark"
+              : "Recent question",
+            updatedAt: new Date().toISOString(),
+            isSaved: saved,
+          },
+        ],
+        nextCursor: more ? null : "next",
+      },
+    });
+  });
+  await page.goto("/");
+  await expect(page.getByText("Recent question")).toBeVisible();
+  await page.getByText("Saved searches").click();
+  await expect(page.getByText("Older bookmark")).toBeVisible();
+  await page.getByText("Load older searches").click();
+  await expect(page.getByText("Oldest bookmark")).toBeVisible();
+  await page.getByText("New Search").click();
+  await expect(page.getByText("Recent question")).toBeVisible();
+});
+
+test("a malformed history response shows Retry without crashing the sidebar", async ({
+  page,
+}) => {
+  let count = 0;
+  await page.route("**/api/conversations", (route) =>
+    route.fulfill({
+      json: ++count === 1 ? {} : { conversations: [], nextCursor: null },
+    }),
+  );
+  await page.goto("/");
+  await expect(page.getByText("Search History")).toBeVisible();
+  await page.getByText("Retry").click();
+  await expect.poll(() => count).toBe(2);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+test.afterEach(async ({ page }) => {
+  expect(await page.pageErrors()).toHaveLength(0);
 });

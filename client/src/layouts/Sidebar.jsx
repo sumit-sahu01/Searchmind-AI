@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext } from "react";
 import {
   Plus,
   Settings,
@@ -14,6 +14,8 @@ import { UI } from "../context/UI";
 import { group } from "../utils/dates";
 export default function Sidebar({
   loadMore,
+  saved,
+  selectHistory,
   rows,
   id,
   go,
@@ -22,11 +24,7 @@ export default function Sidebar({
   close,
 }) {
   const { user, modal } = useContext(UI);
-  const [saved, setSaved] = useState(false);
-  const groups = Object.groupBy(
-    rows.filter((r) => !saved || r.isSaved),
-    (r) => group(r.updatedAt),
-  );
+  const groups = Object.groupBy(rows, (r) => group(r.updatedAt));
   return (
     <>
       {open && (
@@ -48,7 +46,7 @@ export default function Sidebar({
         <button
           className="new"
           onClick={() => {
-            setSaved(false);
+            selectHistory(false);
             go();
           }}
         >
@@ -57,11 +55,11 @@ export default function Sidebar({
         </button>
         <button
           className={"nav " + (saved ? "selected" : "")}
-          onClick={() => setSaved(!saved)}
+          onClick={() => selectHistory(!saved)}
         >
           <Bookmark />
           Saved searches
-          {rows.some((r) => r.isSaved) && (
+          {!loadMore && rows.some((r) => r.isSaved) && (
             <small className="ml-auto">
               {rows.filter((r) => r.isSaved).length}
             </small>
@@ -69,7 +67,7 @@ export default function Sidebar({
         </button>
         <div className="rule" />
         <div className="flex items-center">
-          <button className="nav" onClick={() => setSaved(false)}>
+          <button className="nav" onClick={() => selectHistory(false)}>
             <Clock3 />
             {saved ? "Saved history" : "Search History"}
           </button>
